@@ -8,11 +8,13 @@ description: >-
   generation directly from a Blender whitebox video, including fast-paced 9:16 vertical
   short-drama blocking (accent snap-push + hold, axial punch-in cuts) and uploading/merging
   clay previs into Tuotu Drama Studio via `./pds storyboards upload-clay`.
+metadata:
+  skill_version: "1.2.0"
 ---
 
-# Blender Clay Render · 本地零插件白模预演与 HappyWan 成片工作流
+# Blender Clay Render · 本地零插件白模预演与 HappyWan 成片工作流（macOS / Windows 跨平台）
 
-本 Skill 通过命令行无头直连本机 **Blender 5.x**（`/Applications/Blender.app/Contents/MacOS/Blender`），零插件产出 **真正可双击编辑的 `.blend` 三维工程**、**GPU 渲染白模 `.mp4` 视频**与**复查接触表**，并可直接对接本地 **HappyWan（`happywan-prime`）** 生成影视成片。
+本 Skill 通过命令行无头直连本机 **Blender 5.x**（自动探测 macOS `/Applications/Blender.app`、Windows `C:\Program Files\Blender Foundation\Blender 5.x\blender.exe` 及系统 `PATH`），零插件产出 **真正可双击编辑的 `.blend` 三维工程**、**GPU 渲染有声白模 `.mp4` 视频**与**复查接触表**，并可直接对接本地 **HappyWan（`happywan-prime`）** 或上传绑定「拓途短剧工作台」。
 
 完整 API 参数、Z 轴向上视锥计算与 HappyWan 映射模板见 [blender5-happywan-reference.md](./references/blender5-happywan-reference.md)。
 
@@ -34,8 +36,8 @@ description: >-
 
 ## 竖屏短剧快节奏镜头语言规范（告别线性慢推）
 
-- **短剧 × HappyWan 黄金切镜配比**：
-  - 单条生成白模收紧至 **`12s–16s`**，单条内切 **`4–5` 刀**（平均单切 **`ASL = 2.2s–3.5s`**），每集 `6–7` 条浓缩至 `70s–80s`；遵循 **晚进早出（In late, out early）**，砍掉无信息空走步与冷场停顿。
+- **短剧 × HappyWan 黄金切镜配比（音频先行优先）**：
+  - 对白戏/剧情短剧优先采用 **SeedAudio 原声先行（Audio-First Pre-lay）**：先调用 `./pds storyboards prelay-audio --speech-rate 1.3 --out-dir ...`（用户可选 `--no-bgm` 或 `--with-bgm`）拿到 `shot_XX.wav` 与 `shot_XX_timing.json` 真实时长与逐句时间戳，再让 Blender 场景时长与切镜点 `1:1` 跟随音频（HappyWan 支持最高 `45s` 长镜，常规 `15s–25s` 含 `4–5` 刀，平均单切 `ASL = 2.2s–4.0s`），彻底告别后期 `atempo` 拉伸变调。
   - 每个子切镜首尾保留约 `0.2s` 安全余量，既保持凌厉节奏，又避免 `< 1.5s` 超碎切镜导致 HappyWan 口型串镜。
 - **运镜改“全程线性慢推”为“重音急推 + 定格”**：
   - 严禁 `start_sec → end_sec` 全程 `8–10s` 匀速微移 `20cm`。
@@ -46,20 +48,48 @@ description: >-
 
 ---
 
-## 四步闭环工作流
+## 闭环工作流
 
-### 第一步：拆解创意与分镜方案
-1. 明确画幅（`9:16` / `16:9`）、总时长（秒）、帧率（默认 `24` 或 `30` fps）、单镜连续或多分镜切点。
-2. 为每个主体分配唯一纯色编码，并按 `9:16` / `16:9` 竖向视场角（`sensor_fit = 'VERTICAL'`）核对机位距离，避免主体被左右边缘裁切或穿模。
-3. 新建版本目录（如 `clay-previs/<project>-v1/`），保留历史版本不覆盖。
+### 第零步：跨平台（Windows / macOS）Blender 环境预检（必做）
+**在调用 SeedAudio 消耗音频额度或编写任何 `build_scene.py` 之前**，先运行 `--check` 探测本机系统、Blender、FFmpeg 与工作台状态：
 
-### 第二步：编写 `build_scene.py` 并无头产出 `.blend` + `.mp4` + 复查表
-编写 `build_scene.py`（直接 `import clay_kit as ck`，由运行脚本自动注入 `scripts/` 路径），调用 `ck.init_clay_scene(..., eevee_samples=8)`、构建环境/主体/关键帧动画与镜头（多镜固定/平滑切镜用 `ck.add_shot_camera`，短剧重音急推+定格用 `ck.add_punch_shot_camera`，一镜到底用 `ck.add_single_take_camera`），然后选用本机含 `PIL` 的 Python 3（如 `python3`）运行（全局安装时脚本位于 `~/.agents/skills/blender-clay-render/scripts/`，工作区内位于 `.agents/skills/blender-clay-render/scripts/`）：
+```bash
+# macOS / Linux（全局安装目录或工作区 .agents/skills/）
+python3 ~/.agents/skills/blender-clay-render/scripts/render_blend_previs.py --check
+```
+```powershell
+# Windows (PowerShell；若未配置 python 命令可改用 py -3)
+python "$env:USERPROFILE\.agents\skills\blender-clay-render\scripts\render_blend_previs.py" --check
+```
+
+若返回 `blender_installed: false`，**必须立即暂停并按返回的 `"os"` 字段向用户提供对应安装指引**：
+- **Windows 用户安装指引**：
+  - 方式一（Win10/Win11 推荐命令行一键安装）：`winget install -e --id BlenderFoundation.Blender`
+  - 方式二（官网安装包）：前往 https://www.blender.org/download/ 下载 **Windows Installer (`.msi`)**，保持默认路径安装到 `C:\Program Files\Blender Foundation\Blender 5.x\`（`render_blend_previs.py` 会自动探测最高版本，无需配置环境变量；便携版 `.zip` 可设 `BLENDER_BIN=D:\path\to\blender.exe`）。
+- **macOS 用户安装指引**：
+  - 方式一（推荐 Homebrew 一键安装）：`brew install --cask blender`
+  - 方式二（官网安装包）：前往 https://www.blender.org/download/ 下载 **macOS (`.dmg`)**（Apple Silicon / Intel），将 `Blender.app` 拖入 `/Applications` 目录。
+
+### 第一步：SeedAudio 原声先行（有台词短剧必做）与分镜拆解
+1. 若对接拓途工作台且分镜含对白/拟音，先用 `seed-audio-1-5-pe` 写好声音脚本（由用户选择是否加 `--with-bgm` 原生配乐，默认 `1.3x` 语速），运行：
+   ```bash
+   ./pds storyboards prelay-audio --episode <epId> [--shot <shotNum>] \
+     --speech-rate 1.3 [--with-bgm --bgm-style auto] \
+     --out-dir clay-previs/<project>-v1 --json
+   ```
+   获取 `shot_XX.wav` 与 `shot_XX_timing.json`（真实 `duration_sec` 与 `utterances` 时间戳），再以音频时间戳精确决定 Blender 帧数与切镜点。
+2. 明确画幅（`9:16` / `16:9`）、总时长（秒）、帧率（默认 `24` 或 `30` fps）、单镜连续或多分镜切点。
+3. 为每个主体分配唯一纯色编码，并按 `9:16` / `16:9` 竖向视场角（`sensor_fit = 'VERTICAL'`）核对机位距离，避免主体被左右边缘裁切或穿模。
+4. 新建版本目录（如 `clay-previs/<project>-v1/`），保留历史版本不覆盖。
+
+### 第二步：编写 `build_scene.py` 并无头产出 `.blend` + 有声 `.mp4` + 复查表
+编写 `build_scene.py`（直接 `import clay_kit as ck`，由运行脚本自动注入 `scripts/` 路径），调用 `ck.init_clay_scene(..., eevee_samples=8)`、构建环境/主体/关键帧动画与镜头（多镜固定/平滑切镜用 `ck.add_shot_camera`，短剧重音急推+定格用 `ck.add_punch_shot_camera`，一镜到底用 `ck.add_single_take_camera`），然后选用本机含 `PIL` 的 Python 3（如 `python3`）运行（传入 `--audio shot_XX.wav` 可一步无损合流 SeedAudio 母带音频）：
 
 ```bash
 python3 \
   ~/.agents/skills/blender-clay-render/scripts/render_blend_previs.py \
   --script clay-previs/<project>-v1/build_scene.py \
+  --audio clay-previs/<project>-v1/shot_01.wav \
   --out-dir clay-previs/<project>-v1 \
   --name <project>_v1 \
   --engine BLENDER_EEVEE
@@ -106,13 +136,23 @@ python3 \
 - 生成完成后务必用 `read_file` 终审成片 MP4，再向用户交付成片与 `.blend` 工程链接。
 
 ### 第五步（对接拓途工作台）：上传绑定分镜并合成整集白模动态分镜
-当工作流接入拓途短剧工作台（源码根目录 `./pds` 或全局 `~/.tuotu-drama/bin/pds`）且无需立即调用 AI 生视频模型时，逐镜审阅 `_contact_sheet.png` 通过后直接上传并合片：
+用户安装并启动桌面版「拓途短剧工作台」后，在 **`设置 → Agent 配置 → 外部 Agent 接管`** 点一次「一键安装 / 更新」即可生成全局 `pds` CLI（自动读取 `runtime.json` 发现随机端口）。逐镜审阅 `_contact_sheet.png` 与有声 `.mp4` 通过后直接上传并合片：
 
 ```bash
-./pds storyboards upload-clay --episode <epId> --shot <shotNum> \
+# macOS / Linux（源码目录可用 ./pds；桌面版全局用 ~/.tuotu-drama/bin/pds）
+~/.tuotu-drama/bin/pds storyboards upload-clay --episode <epId> --shot <shotNum> \
   --file clay-previs/<project>-v1/<shot>.mp4 \
   --blend clay-previs/<project>-v1/<shot>.blend \
   --sheet clay-previs/<project>-v1/<shot>_contact_sheet.png --json
 
-./pds episode merge-clay --episode <epId> --json
+~/.tuotu-drama/bin/pds episode merge-clay --episode <epId> --json
+```
+```powershell
+# Windows PowerShell（源码目录可用 .\pds.cmd；桌面版全局用 pds.ps1 或 pds.cmd）
+& "$env:USERPROFILE\.tuotu-drama\bin\pds.ps1" storyboards upload-clay --episode <epId> --shot <shotNum> `
+  --file clay-previs/<project>-v1/<shot>.mp4 `
+  --blend clay-previs/<project>-v1/<shot>.blend `
+  --sheet clay-previs/<project>-v1/<shot>_contact_sheet.png --json
+
+& "$env:USERPROFILE\.tuotu-drama\bin\pds.ps1" episode merge-clay --episode <epId> --json
 ```
