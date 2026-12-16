@@ -1,22 +1,8 @@
----
-name: blender-clay-render
-description: >-
-  Unified 3D spatial/blocking/camera planning & zero-plugin local Blender 5.x headless whitebox
-  previsualization (.blend + MP4 / single-frame still blocking PNG) for HappyWan AI video generation
-  and Tuotu Drama Studio. Absorbs all whitebox color-coding, spatial layout, motion-event, and
-  audiovisual review standards. Use after whole-episode pre-lay audio and storyboards are ready to:
-  (1) produce an episode 3D spatial/blocking/camera plan with shared per-scene environment modules,
-  (2) render low-poly (<= 25 meshes) dynamic clay videos or single-frame clay blocking images (--still),
-  and (3) upload/merge clay previs into Tuotu Drama Studio via `pds storyboards upload-clay` / `upload-blocking`.
-metadata:
-  skill_version: "2.0.0"
----
-
 # Blender Clay Render · 统一 3D 空间规划与本地 Blender 白模建模工作流（macOS / Windows 跨平台）
 
 本 Skill 是拓途短剧工作台唯一的 **3D 空间/站位/运镜规划 + 本地 Blender 5.x 无头低模白模建模与渲染** 规范（已完整吸收原 `happywan-clay-render` 的空间布局、色彩编码、事件调度与四维复查方法论）。自动探测 macOS `/Applications/Blender.app`、Windows `C:\Program Files\Blender Foundation\Blender 5.x\blender.exe` 及系统 `PATH`，零插件产出 **可双击编辑的 `.blend` 工程**、**有声白模 `.mp4` / 单帧白模站位图 `.png`** 与**复查接触表**。
 
-完整 API 参数、Z 轴向上视锥计算与 HappyWan 映射模板见 [blender5-happywan-reference.md](./references/blender5-happywan-reference.md)；全场景多节奏运镜配额见 [short-drama-camera-choreography.md](./references/short-drama-camera-choreography.md)。
+完整 API 参数、Z 轴向上视锥计算与 HappyWan 映射模板见 [blender5-happywan-reference.md](./blender5-happywan-reference.md)；全场景多节奏运镜配额见 [short-drama-camera-choreography.md](./short-drama-camera-choreography.md)。
 
 ---
 
@@ -60,7 +46,7 @@ metadata:
   1. **先审空镜朝向再搭 3D 底座**：构建场景前必须先 `read_file` 审阅本集所有已生成的场景纯空镜参考图（记录窗/桌/门/车头/摊位的画面左右与纵深方位），Blender 3D 场景朝向必须与空镜严格同向，严禁 180° 镜像打架。
   2. **随身与交接道具父子挂载铁律（严禁世界坐标飞移）**：任何手持、怀揣、递交道具必须 `parent = pawn["upper"]`；桌面↔手部或双人交接使用 `ck.set_constant_hide_keyframes(obj, [(1, False), (f_grab, True)])` 瞬时切换，严禁在人物走位时对道具做世界坐标线性插值。
   3. **9:16 竖屏双人防裁切**：`9:16` 水平视宽仅为竖向的 `0.5625` 倍；双人横向间距 `> 1.2m` 时严禁近距正面平拍，必须采用 **3/4 斜角过肩纵深构图** 或拉远 `D >= 3.4m`（`fov_deg = 56°–60°`）；每个 `build_shot_XX.py` 末尾务必调用 `issues = ck.check_vertical_framing(scene)` 预检。
-- **防单调多运镜配额（详见 `references/short-drama-camera-choreography.md`）**：
+- **防单调多运镜配额（详见 `./short-drama-camera-choreography.md`）**：
   - `ck.add_punch_shot_camera`（核爆重音急推 + 定格）**每 60 秒成片最多使用 1–2 次**（占总切镜 `≤ 15%`），**严禁连续两个子切镜连用急推**；
   - 任意包含 `3–4` 个子切镜的 `12–18s` 长镜内部，必须至少包含 **≥ 1 个稳态定机位（`add_static_lockoff_camera`）** + **≥ 1 种非前推空间运镜**（`add_lateral_dolly_camera` 横向视差 / `add_arc_orbit_camera` 极坐标圆弧 / `add_crane_jib_camera` 升降摇臂 / `add_pull_back_reveal_camera` 后拉揭示 / `add_follow_track_camera` 走位跟拍 / `add_whip_pan_camera` 快速甩摇）。
 
@@ -72,12 +58,12 @@ metadata:
 在消耗音频额度或编写任何脚本前，先运行 `--check` 探测本机系统、Blender、FFmpeg 与工作台状态：
 
 ```bash
-# macOS / Linux
-python3 ~/.agents/skills/blender-clay-render/scripts/render_blend_previs.py --check
+# macOS / Linux（源码根目录亦可直接用 .agents/skills/personal-drama-studio/scripts/render_blend_previs.py）
+python3 ~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py --check
 ```
 ```powershell
 # Windows (PowerShell；无 python 时改用 py -3)
-python "$env:USERPROFILE\.agents\skills\blender-clay-render\scripts\render_blend_previs.py" --check
+python "$env:USERPROFILE\.agents\skills\personal-drama-studio\scripts\render_blend_previs.py" --check
 ```
 
 若返回 `blender_installed: false`，**立即暂停**并按返回的 `"os"` 字段给出安装指引（Windows：`winget install -e --id BlenderFoundation.Blender` 或官网 `.msi` 默认路径；macOS：`brew install --cask blender` 或官网 `.dmg` 拖入 `/Applications`），等用户装好并通过 `--check` 复检后再继续。
@@ -107,7 +93,7 @@ python "$env:USERPROFILE\.agents\skills\blender-clay-render\scripts\render_blend
 
 - **模式 A · 动态有声白模视频（`dynamic_video` 镜）**：
   ```bash
-  python3 ~/.agents/skills/blender-clay-render/scripts/render_blend_previs.py \
+  python3 ~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py \
     --script clay-previs/<project>-v1/build_shot_01.py \
     --audio clay-previs/<project>-v1/shot_01.wav \
     --out-dir clay-previs/<project>-v1 \
@@ -120,7 +106,7 @@ python "$env:USERPROFILE\.agents\skills\blender-clay-render\scripts\render_blend
 - **模式 B · 单帧白模站位图（`still_blocking` 镜，或整集轻量站位图模式）**：
   编写 `≤ 60 行` 极简脚本（`ck.init_clay_scene(..., still=True)`），加 `--still` 一秒直出单帧 PNG + `.blend`：
   ```bash
-  python3 ~/.agents/skills/blender-clay-render/scripts/render_blend_previs.py \
+  python3 ~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py \
     --script clay-previs/<project>-v1/build_shot_02.py \
     --still \
     --out-dir clay-previs/<project>-v1 \

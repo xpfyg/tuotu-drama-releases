@@ -1,20 +1,22 @@
 ---
 name: personal-drama-studio
 description: >-
-  全程接管「拓途短剧工作台」(Tuotu Drama Studio) 的 AI 短剧策划、资产定妆、分镜拆解、
-  整集原声先行、3D 白模空间规划与建模、实拍分镜视频生成、多模态审片质检与智能精剪成片 CLI 工作流。
-  作为总控编排器，开干前先理解用户意图、探测环境与已开启技能库，动态规划本次需调用的专项 Skill 与工作流向用户确认；
+  「拓途短剧工作台」(Tuotu Drama Studio) 唯一统一外部 Agent 技能入口，通过本地 `pds ... --json` CLI 接管工作台全部能力：
+  (1) 原创 AI 短剧/漫剧全流程制作（剧本策划、资产定妆、角色音色、分镜拆解、SeedAudio 1.5 整集原声先行、全集 3D 空间/站位/运镜规划与本地 Blender 低模白模预演/单帧白模站位图、实拍分镜视频生成、多模态审片质检与智能快剪成片）；
+  (2) 工作台内置「视频翻译与多语种字幕」（`./pds translate` 13 语种原声克隆译制、全剧术语表人名确认、双路线可选无痕去硬字幕、单/双语 MP4 与 SRT/ASS 导出）；
+  (3) 单点专项协助（仅优化 SeedAudio 音频提示词，或仅生成单镜 Blender 白模/站位图）。
+  作为轻量意图路由与总控编排器，开干前先识别用户意图并按渐进式披露原则只加载命中的 `./references/*.md`（做原创短剧绝不读取 `video-translate.md`；做视频翻译只读取 `video-translate.md` 绝不读取短剧与 3D 建模文档）；
   标准短剧流采用两道核心审阅卡点（① 资产与分镜定妆 → ② 整集音频 + 3D 空间规划 + Blender 白模合片 → 实拍成片）。
-  必须优先使用本地 `./pds ... --json` CLI，绝不使用浏览器点击替代后台流水线操作。
+  必须优先使用本地 `pds ... --json` CLI，绝不使用浏览器点击替代后台流水线操作。
 metadata:
-  skill_version: "2.0.0"
+  skill_version: "2.1.0"
 ---
 
-# 拓途短剧工作台 · 总控导演编排手册（`personal-drama-studio`）
+# 拓途短剧工作台 · 统一总控路由与导演编排手册（`personal-drama-studio`）
 
 ## 核心总控原则
 
-1. **CLI 优先，零浏览器点击损耗**：所有项目、剧集、资产、音色、分镜、质检、配乐与精剪渲染一律通过 `pds <cmd> --json` 直连本地工作台后端，用户在桌面端或浏览器中实时看到同步状态。
+1. **CLI 优先，零浏览器点击损耗**：所有项目、剧集、资产、音色、分镜、质检、配乐、精剪渲染与视频翻译一律通过 `pds <cmd> --json` 直连本地工作台后端，用户在桌面端或浏览器中实时看到同步状态。
    - **跨平台 CLI 路径与动态端口自动发现**：
      - **桌面安装包用户（macOS `.dmg` / Windows `.exe`）**：先启动工作台并在 **`设置 → Agent 配置 → 外部 Agent 接管`** 点击一次「一键安装 / 更新（内置版）」，自动生成免源码、免装 Node.js 的全局 CLI：
        - macOS / Linux：`~/.tuotu-drama/bin/pds <cmd> --json`（已软链 `~/.local/bin/pds`，可直接 `pds`）
@@ -22,8 +24,9 @@ metadata:
        - Windows CMD：`"%USERPROFILE%\.tuotu-drama\bin\pds.cmd" <cmd> --json`
      - **源码根目录内**：macOS/Linux 用 `./pds <cmd> --json`，Windows 用 `.\pds.cmd <cmd> --json`。
      - `pds` 自动读取 `~/.tuotu-drama/runtime.json` 发现当前运行中的桌面端随机端口与数据目录（未命中时回退 `http://localhost:5679`）。
-2. **意图驱动、按需加载专项 Skill（不乱读、不跳过）**：
-   - `personal-drama-studio` 是**总控编排器**。不同用户要求、不同阶段、不同目标模型必须按下方《Skill 动态选配路由表》加载对应的专项 Skill；**命中即必须先读目标 Skill 正文再执行，未命中的无关 Skill 绝不读取**（尤其：**做短剧流程全程绝不读取 `video-translate`**）。
+2. **意图驱动、渐进式按需加载（不乱读、不跳过）**：
+   - 本 Skill 是工作台唯一的外部入口，内部按 `references/` 与 `scripts/` 模块化拆分为专项手册。
+   - **先判意图，再读手册**：命中对应分支/阶段时**必须先用 `read_file` 读取目标 `./references/*.md` 正文再执行**；**未命中的无关手册严禁读取**（做原创短剧全程绝不读 `./references/video-translate.md`；做视频翻配只读 `./references/video-translate.md`，绝不读短剧策划、SeedAudio 原声写词或 Blender 3D 建模文档）。
 3. **动态查模型，绝不写死模型名**：
    - 开干前用 `pds doctor --json` 检查五类 AI 服务渠道与 `SeedAudio 1.5` 可用状态；遇 `ChannelUnavailable` / `503` 时立刻运行 `pds models --type <t> --verify --only-available --json` 实测切换；遇火山方舟 `ModelNotOpen` 立刻把 `activation_url` 给用户一键开通，**绝不伪造音频**。
 4. **两道核心审阅卡点 + 结尾钩子完整性铁律**：
@@ -32,16 +35,19 @@ metadata:
 
 ---
 
-## 全场景 Skill 动态选配与阶段强制加载矩阵
+## 顶层意图识别与渐进式加载路由矩阵
 
-### 表 A · 同级外部专项技能（位于 `../<skill>/SKILL.md`，命中对应阶段时用 `read_file` 加载）
+### 表 A · 本技能内置专项手册与脚本（位于 `./references/` 与 `./scripts/`，命中才 `read_file` 加载）
 
-| 触发场景 / 生产阶段 | 必读同级 Skill | 调用时机与职责边界 |
+| 意图分支 / 触发场景 | 必读内置手册（`read_file`） | 调用时机与严格边界 |
 | :--- | :--- | :--- |
-| **阶段 2.1 · 整集/分镜音频提示词精写（SeedAudio 1.5）** | [`../seed-audio-1-5-pe/SKILL.md`](../seed-audio-1-5-pe/SKILL.md) | 资产与分镜完成后、调用 `prelay-audio` / `dub-clay` 之前**必须先读**，统筹编写全集每镜对白表演 + 物理拟音提示词清单 `episode_audio_prompts.json`。 |
-| **阶段 2.2~2.3 · 全集 3D 空间/站位/运镜规划与 Blender 白模建模** | [`../blender-clay-render/SKILL.md`](../blender-clay-render/SKILL.md) | 整集音频生成后、编写任何 `env_*.py` 或 `build_shot_*.py` 之前**必须先读**（动态多切镜同步读 `../blender-clay-render/references/short-drama-camera-choreography.md`），先出《全集 3D 空间站位与运镜规划单》与共享环境底座，再按 `≤ 25 Mesh` 低模预算输出动态有声白模视频或 `--still` 单帧白模站位图。 |
+| **意图分支 B · 独立视频翻译配音与多语种出海字幕**（已有短剧/成片/电商/口播翻译为英/西/日/韩等 13 语种、全剧术语表、可选双路线去硬字幕、单/双语 MP4 或 SRT/ASS） | [`./references/video-translate.md`](./references/video-translate.md) | **立即跳转只读本手册**并按 `./pds translate` 流程执行；**严禁继续阅读下方原创短剧、SeedAudio 原声写词与 Blender 建模章节/文档**。 |
+| **意图分支 A · 原创短剧阶段 2.1：整集/分镜音频提示词精写（SeedAudio 1.5）** | [`./references/seed-audio-pe.md`](./references/seed-audio-pe.md)<br>（按需深读 [`./references/seed-audio-sound-writing-guide.md`](./references/seed-audio-sound-writing-guide.md)、[`./references/seed-audio-api-rules.md`](./references/seed-audio-api-rules.md)、[`./references/seed-audio-troubleshooting.md`](./references/seed-audio-troubleshooting.md)） | 资产与分镜定妆完成后、调用 `prelay-audio` / `dub-clay` 之前**必须先读**，统筹编写全集每镜对白表演 + 物理拟音提示词清单 `episode_audio_prompts.json`。 |
+| **意图分支 A · 原创短剧阶段 2.2~2.3：全集 3D 空间/站位/运镜规划与 Blender 低模建模** | [`./references/clay-3d-modeling.md`](./references/clay-3d-modeling.md)<br>（多切运镜同步读 [`./references/short-drama-camera-choreography.md`](./references/short-drama-camera-choreography.md)，API 参数速查按需读 [`./references/blender5-happywan-reference.md`](./references/blender5-happywan-reference.md)） | 整集音频生成后、编写任何 `env_*.py` 或 `build_shot_*.py` 之前**必须先读**，配合 `./scripts/render_blend_previs.py` 与 `./scripts/clay_kit.py` 先出《全集 3D 空间站位与运镜规划单》与共享环境底座，再按 `≤ 25 Mesh` 低模预算输出动态有声白模视频或 `--still` 单帧白模站位图。 |
+| **意图分支 A · 原创短剧阶段 3.3：成片剪辑台快剪提速与结尾钩子终审** | [`./references/short-drama-fast-edit.md`](./references/short-drama-fast-edit.md) | 实拍分镜视频质检全部通过、执行 `edit analyze` / `edit apply` / `edit render` 之前按需读取。 |
+| **意图分支 C · 单点专项直达**（仅要求润色一段 SeedAudio 提示词，或仅要求出单镜/独立 Blender 白模或白模站位图） | 直接只读 [`./references/seed-audio-pe.md`](./references/seed-audio-pe.md) 或 [`./references/clay-3d-modeling.md`](./references/clay-3d-modeling.md) | 无需跑完整短剧 3 阶段流程，直接按对应专项手册与 `./scripts/` 执行交付。 |
 
-### 表 B · 工作台内部可开关技能库（先 `./pds skills list --scope library --only-enabled --json` 探测，命中再 `./pds skills read <id> --json` 按需加载）
+### 表 B · 工作台内部可开关技能库（原创短剧分支下先 `./pds skills list --scope library --only-enabled --json` 探测，命中再 `./pds skills read <id> --json` 按需加载）
 
 | 用户意图 / 所选视频模型 / 专项需求 | 工作台技能 ID（仅在 `enabled: true` 时调用） | 按需加载时机 |
 | :--- | :--- | :--- |
@@ -53,23 +59,25 @@ metadata:
 
 ---
 
+## 原创短剧主流程（意图分支 A；全程严禁读取 `./references/video-translate.md`）
+
 ## 第 0 步 · 开干前必做：意图理解、零计费探测与工作流规划确认
 
-> **强制交互门禁**：收到新短剧/新集创作请求且用户未明确全套流程参数前，**严禁直接烧额度生音频或生视频**。先静默探测，再一次性向用户呈现《本次拟启用 Skill 清单 + 工作流规划》确认。
+> **强制交互门禁**：收到新短剧/新集创作请求且用户未明确全套流程参数前，**严禁直接烧额度生音频或生视频**。先静默探测，再一次性向用户呈现《本次拟加载手册/技能清单 + 工作流规划》确认。
 
 ### 0.1 静默零计费探测（3 条只读命令）
 1. `./pds doctor --json` — 探测 `text / image / video / tts / music` 渠道与 `data.seed_audio_1_5.available`。
 2. `./pds skills list --scope library --only-enabled --json` — 探测工作台当前开启的扩展技能（确认可挂载的专项技能）。
-3. `python3 ~/.agents/skills/blender-clay-render/scripts/render_blend_previs.py --check`（Windows 用 `python "$env:USERPROFILE\.agents\skills\blender-clay-render\scripts\render_blend_previs.py" --check`）— 探测系统与本机 Blender 5.x 状态。
+3. `python3 ~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py --check`（Windows 用 `python "$env:USERPROFILE\.agents\skills\personal-drama-studio\scripts\render_blend_previs.py" --check`；源码根目录内可用 `python3 .agents/skills/personal-drama-studio/scripts/render_blend_previs.py --check`）— 探测系统与本机 Blender 5.x 状态。
 
 ### 0.2 根据用户意图动态规划并向用户发起 1 次简洁确认
 优先调用宿主的交互提问工具（无结构化提问工具时用简洁编号选项），确认尚未指定的项（用户首句已明确的不重复追问）：
 
-1. **本次起点与工作流方案**（同步列出本次拟调用的 Skill 组合）：
+1. **本次起点与工作流方案**（同步列出本次拟加载的内置手册与工作台技能）：
    - **方案 1（推荐 · 检测到 `SeedAudio 1.5` 可用时首推）：标准整集原声先行 + 3D 规划与 Blender 白模流**
-     - 路线：剧本 & 角色/场景/道具/音色 & 分镜【卡点 ① 确认】→ `seed-audio-1-5-pe` 写词生成整集音频 → 理解音频与分镜做《全集 3D 空间/站位/运镜规划》（同集内动静智能混排：有走位/运镜/多切的镜头出动态白模视频，纯定机位静态对话镜出单帧白模站位图）→ `blender-clay-render` 输出建模并合成整集有声白模合片【卡点 ② 审片】→ 实拍分镜视频与精剪成片。
+     - 路线：剧本 & 角色/场景/道具/音色 & 分镜【卡点 ① 确认】→ 读 `./references/seed-audio-pe.md` 写词生成整集音频 → 理解音频与分镜做《全集 3D 空间/站位/运镜规划》（同集内动静智能混排：有走位/运镜/多切的镜头出动态白模视频，纯定机位静态对话镜出单帧白模站位图）→ 读 `./references/clay-3d-modeling.md` 输出建模并合成整集有声白模合片【卡点 ② 审片】→ 实拍分镜视频与精剪成片。
    - **方案 2（轻量控站位）：单帧「白模站位图」+ 直出实拍视频流（不使用动态白模视频）**
-     - 路线：资产与分镜定妆 → 仅对多人/复杂空间镜用 `blender-clay-render --still` 秒出单帧白模站位图锁定人物站位与空间关系 → 直接生成实拍视频与精剪。
+     - 路线：资产与分镜定妆 → 仅对多人/复杂空间镜用 `./scripts/render_blend_previs.py --still` 秒出单帧白模站位图锁定人物站位与空间关系 → 直接生成实拍视频与精剪。
    - **方案 3（传统直出）：跳过 3D 白模，直接顺序链式生成实拍分镜视频与精剪**。
    - *(若 `blender_installed === false` 且用户选用方案 1 或方案 2，立即按 `"os"` 给出 Windows `winget` / macOS `brew` 安装指引，等装好并通过 `--check` 复检后再继续，**严禁未装 Blender 先跑 `prelay-audio`**。)*
 2. **启用 SeedAudio 1.5 时的两项音频参数**：
@@ -103,8 +111,8 @@ metadata:
 
 > 卡点 ① 确认通过后，以下 **2.1 → 2.2 → 2.3** 三步一气呵成自动完成，不在中间反复打断用户，直到合成整集有声白模预演合片后停在卡点 ② 一次性交付审听审看。
 
-### 2.1 由 `seed-audio-1-5-pe` 统筹写词并批量生成整集音频
-1. **强制加载专项技能**：调用 `read_file` 读取同级 [`../seed-audio-1-5-pe/SKILL.md`](../seed-audio-1-5-pe/SKILL.md)（按需读其 `references/sound-writing-guide.md` 与 `references/api-rules.md`）。
+### 2.1 按 `references/seed-audio-pe.md` 统筹写词并批量生成整集音频
+1. **强制加载内置音频规范**：调用 `read_file` 读取 [`./references/seed-audio-pe.md`](./references/seed-audio-pe.md)（按需深读 `./references/seed-audio-sound-writing-guide.md` 与 `./references/seed-audio-api-rules.md`）。
 2. **整集统一编写每镜声音脚本**：通读本集全部分镜对白、情绪起伏与动作拟音，一次性输出整集声音提示词清单 `clay-previs/ep-<epId>/episode_audio_prompts.json`（键为镜号 `"1"`, `"2"`, ...，值为 `{ "prompt": "...", "ref_chars": ["角色A", "角色B"], "tail_pad_sec": 0.6 }`，压轴钩子镜可设 `tail_pad_sec: 2.2`）。
 3. **一条命令批量生成整集独立母带 + 整集连播试听版 + 自动反写分镜秒数**：
    ```bash
@@ -116,15 +124,15 @@ metadata:
    - 自动落盘：每镜无损 `shot_XX.wav`、`shot_XX_timing.json`（真实 `duration_sec` + 句级 `utterances` 时间戳）、`shot_XX_subtitles.srt`、**整集连播试听版 `episode_audio_preview.wav`** 与 `prelay_manifest.json`，并自动以真实音频时长（含留白）反写更新工作台各分镜 `duration`。
 
 ### 2.2 理解整集音频与分镜，产出《全集 3D 空间站位与运镜规划单》
-1. **强制加载唯一建模技能**：调用 `read_file` 读取同级 [`../blender-clay-render/SKILL.md`](../blender-clay-render/SKILL.md) 及 `../blender-clay-render/references/short-drama-camera-choreography.md`。
+1. **强制加载内置 3D 建模规范**：调用 `read_file` 读取 [`./references/clay-3d-modeling.md`](./references/clay-3d-modeling.md) 及 [`./references/short-drama-camera-choreography.md`](./references/short-drama-camera-choreography.md)。
 2. **先审空镜、再统筹规划**：用 `read_file` 审阅本集所有已生成场景空镜图锁定门窗/桌椅左右纵深朝向，结合每镜 `shot_XX_timing.json` 与分镜剧情，在 `clay-previs/ep-<epId>/episode_3d_plan.md` 写出完整规划：
    - **全剧角色与关键道具识别色表**（红/蓝/黄/绿/紫跨镜恒定）；
    - **同场景共享 3D 底座方案**：同一 `scene_id` 抽取统一 `env_<sceneId>.py` 共享房间与桌椅门窗坐标，杜绝跨镜家具瞬移；
    - **逐镜动静智能分流**：有走位/肢体交互/空间运镜/一镜多切 → `dynamic_video`（动态有声白模视频）；纯定机位无走位对话镜 → `still_blocking`（`--still` 单帧白模站位图，防静止白模视频令 HappyWan 实拍人物僵硬）；
    - **对齐句级开口时间戳的运镜与切镜表**：严守防单调配额（急推每 60s 限 1–2 次且禁连用）。
 
-### 2.3 调用 `blender-clay-render` 输出建模、上传绑定并合成整集预演
-1. 按规划先写共享底座 `env_<sceneId>.py`，再写各镜 `build_shot_XX.py`（严格遵守 `≤ 25 Mesh` 低模精度预算与 9:16 视锥预检），分别运行 `render_blend_previs.py --audio shot_XX.wav`（动态镜）或 `--still`（静态站位镜），逐镜 `read_file` 复查 `_contact_sheet.png` / `.mp4` / `_blocking.png`。
+### 2.3 调用 `./scripts/render_blend_previs.py` 输出建模、上传绑定并合成整集预演
+1. 按规划先写共享底座 `env_<sceneId>.py`，再写各镜 `build_shot_XX.py`（严格遵守 `≤ 25 Mesh` 低模精度预算与 9:16 视锥预检），分别运行 `~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py --audio shot_XX.wav`（动态镜）或 `--still`（静态站位镜），逐镜 `read_file` 复查 `_contact_sheet.png` / `.mp4` / `_blocking.png`。
 2. 读取目标视频模型对应的工作台技能（如 `./pds skills read library/happywan-video-prompt --json`），按真实音频与 Blender Marker 时间戳回写各分镜 `video_prompt`（动态镜写 `@白模预演` 极简映射，静态站位镜写 `@白模站位图` 站位映射 + 分时表演词）。
 3. 逐镜上传并一键合成整集有声白模预演合片（后端自动无缝拼合动态白模视频镜与带原声的白模站位图镜）：
    ```bash
@@ -159,13 +167,13 @@ metadata:
 2. **分镜视频多模态质检（Contact Sheet）**：
    - 运行 `./pds qa videos --episode <epId> --json`，并对 `data.contact_sheets` 每页调用 **`read_file`** 逐镜核查身份一致性、画面完整性、台词声音与**压轴结尾钩子完整性**。
    - **废片处置与成本熔断**：普通中间镜片头/片尾轻微瑕疵优先用 `./pds edit patch-clip` 零成本裁切抢救；整段崩坏则先改 `video_prompt` 再定向重抽（单图最多 3 次、普通视频最多 2 次，触达 `circuit_broken` 汇报用户）；**压轴结尾钩子镜拍丢必须重抽，绝不盲目裁尾交片**。
-3. **成片剪辑台快剪提速与结尾钩子双保险终审**（完整七步法与补丁模板见 [references/short-drama-fast-edit.md](./references/short-drama-fast-edit.md)）：
+3. **成片剪辑台快剪提速与结尾钩子双保险终审**（完整七步法与补丁模板见 [`./references/short-drama-fast-edit.md`](./references/short-drama-fast-edit.md)）：
    - 先运行 `./pds edit analyze --episode <epId> --json`，再通过 `./pds edit apply --episode <epId> --file fast_edit_patch.json --json` 施加黄金前 2 秒、极窄对白气口（`0.08–0.18s`）、J-Cut（`0.22–0.35s`）、2–3 段情绪 BGM + 反转前 `0.35–0.55s` 骤停抽空 + 每 60s 限 1–2 处克制 SFX；**严禁对 `> 1.0s` 完整长段挂 `video_effect: "shake"`**，**压轴结尾钩子镜锁死 `speed: 1.0` 并完整保留 `1.2s–2.5s+` 悬念落幅**。
    - 运行 `./pds edit render --episode <epId> --wait --json` 产出成片后，核验成片末尾钩子完整无损方可交付。
 
 ---
 
-## 常用全链路命令速查
+## 常用全链路命令速查（原创短剧分支）
 
 ```bash
 # 0. 开干前零计费探测（模型渠道 / 已开启内部技能 / 动态模型查验）
@@ -180,7 +188,7 @@ metadata:
 ./pds storyboards decompose --episode <id> --json
 ./pds qa assets --episode <id> --json
 
-# 2. 阶段二：整集音频（seed-audio-1-5-pe 写词）→ 3D 规划与建模（blender-clay-render）→ 整集合片（→ 卡点 ②）
+# 2. 阶段二：整集音频（读 ./references/seed-audio-pe.md）→ 3D 规划与建模（读 ./references/clay-3d-modeling.md）→ 整集合片（→ 卡点 ②）
 ./pds storyboards prelay-audio --episode <id> --prompts-file clay-previs/ep-<id>/episode_audio_prompts.json --speech-rate 1.3 --no-bgm --tail-pad 0.6 --out-dir clay-previs/ep-<id> --json
 ./pds storyboards upload-clay --episode <id> --shot 1 --file clay-previs/ep-<id>/shot_01.mp4 --blend clay-previs/ep-<id>/shot_01.blend --sheet clay-previs/ep-<id>/shot_01_contact_sheet.png --json
 ./pds storyboards upload-blocking --episode <id> --shot 2 --file clay-previs/ep-<id>/shot_02_blocking.png --audio clay-previs/ep-<id>/shot_02.wav --json
@@ -194,5 +202,3 @@ metadata:
 ./pds edit apply --episode <id> --file /abs/path/to/fast_edit_patch.json --json
 ./pds edit render --episode <id> --wait --json
 ```
-
-> **多语种成片出海译制兜底说明**：做原创短剧全程**不需要也不应读取** `video-translate`；仅当用户明确要求将已有视频或已导出的成片翻译配音为多语种并制作多语种字幕时，才去 `read_file` 同级 [`../video-translate/SKILL.md`](../video-translate/SKILL.md) 并按其流程执行。
