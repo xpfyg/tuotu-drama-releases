@@ -206,9 +206,8 @@ pds translate run --file "/path/to/ep1.mp4" --lang en,es --erase off --json
 | --- | --- |
 | `personal-drama-studio` | 全程接管「拓途短剧工作台」短剧生产、资产定妆、角色音色绑定、分镜/视频生成、Contact Sheet 质检、BGM 配乐与 FFmpeg 精剪成片 CLI 工作流 |
 | `video-translate` | 接管「拓途短剧工作台」独立视频翻译与多语种字幕 CLI 工作流（`pds translate`）：SeedAudio 1.5 官方直连/中转站双线路原片直传克隆配音、13 语种出海译制、全剧术语表人名确认、双路线可选硬字幕无痕擦除（路线 A 笔画无痕 / 路线 B 免 Python 独立 ONNX 引擎）与单/双语 MP4 及 SRT/ASS 导出 |
-| `blender-clay-render` | 外部 Agent 专属：先调 SeedAudio 1.5 原声先行（`pds storyboards prelay-audio`），再直连本地 Blender 5.x 无头构建可编辑 `.blend` 3D 白模预演、一步合流有声 MP4 与复查接触表并上传工作台 |
-| `happywan-clay-render` | 面向视频生成的白模预演（Clay Render）色彩编码、空间布局、运动事件与镜头设计规范 |
-| `seed-audio-1-5-pe` | SeedAudio 1.5 音频/配音/音效/分轨提示词优化规范 |
+| `blender-clay-render` | 融合原 `happywan-clay-render` 的统一 3D 白模规划与建模技能：基于整集音频与分镜输出《全集 3D 空间/站位/运镜规划单》（同场景共享底座、动静智能分流），再由本地 Blender 5.x 按低模精度预算（`≤25 Mesh`）输出有声白模视频或单帧白模站位图 |
+| `seed-audio-1-5-pe` | SeedAudio 1.5 整集/分镜音频、对白表演、物理拟音、配乐与分轨提示词优化规范 |
 
 ---
 
