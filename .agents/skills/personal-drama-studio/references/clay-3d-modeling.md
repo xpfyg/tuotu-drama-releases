@@ -55,15 +55,15 @@
 ## 四步闭环工作流（整集音频 → 3D 规划 → 共享底座建模 → 复查与上传）
 
 ### 第零步：跨平台（Windows / macOS）Blender 环境预检（必做）
-在消耗音频额度或编写任何脚本前，先运行 `--check` 探测本机系统、Blender、FFmpeg 与工作台状态：
+在消耗音频额度或编写任何脚本前，先运行 `--check` 探测本机系统、Blender、FFmpeg 与工作台状态。下文 `<SKILL_DIR>` 一律解析为**当前所加载 `SKILL.md` 所在的技能根目录**（源码仓库内为 `.agents/skills/personal-drama-studio`，全局安装路径为 `~/.agents/skills/personal-drama-studio`，Windows 全局为 `$env:USERPROFILE\.agents\skills\personal-drama-studio`），优先调用 `<SKILL_DIR>/scripts/render_blend_previs.py` 避免工作区与全局版本错位：
 
 ```bash
-# macOS / Linux（源码根目录亦可直接用 .agents/skills/personal-drama-studio/scripts/render_blend_previs.py）
-python3 ~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py --check
+# macOS / Linux（优先用当前 <SKILL_DIR>；全局安装版为 ~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py）
+python3 "<SKILL_DIR>/scripts/render_blend_previs.py" --check
 ```
 ```powershell
 # Windows (PowerShell；无 python 时改用 py -3)
-python "$env:USERPROFILE\.agents\skills\personal-drama-studio\scripts\render_blend_previs.py" --check
+python "<SKILL_DIR>\scripts\render_blend_previs.py" --check
 ```
 
 若返回 `blender_installed: false`，**立即暂停**并按返回的 `"os"` 字段给出安装指引（Windows：`winget install -e --id BlenderFoundation.Blender` 或官网 `.msi` 默认路径；macOS：`brew install --cask blender` 或官网 `.dmg` 拖入 `/Applications`），等用户装好并通过 `--check` 复检后再继续。
@@ -72,7 +72,7 @@ python "$env:USERPROFILE\.agents\skills\personal-drama-studio\scripts\render_ble
 
 ### 第一步：理解整集音频时间戳与分镜，先输出《全集 3D 空间站位与运镜规划单》
 
-在写任何 Blender 代码之前，读取整集预录音频的 `prelay_manifest.json`、各镜 `shot_XX_timing.json`（真实 `duration_sec` 与句级 `utterances` 时间戳）、分镜剧本及本集所有场景空镜图，在 `clay-previs/<project>-v1/episode_3d_plan.md` 输出结构化规划单，必须包含以下 4 项：
+在写任何 Blender 代码之前，读取整集预录音频的 `prelay_manifest.json`、各镜 `shot_XX_timing.json`（真实 `duration_sec` 与句级 `utterances` 时间戳）、分镜剧本及本集所有场景空镜图，在 `clay-previs/ep-<epId>/episode_3d_plan.md` 输出结构化规划单，必须包含以下 4 项：
 
 1. **全剧角色与关键道具识别色注册表**：固定每位角色/核心道具的纯色 Hex，全集所有镜头严格复用。
 2. **同场景共享 3D 空间底座设计（`env_<sceneId>.py`）**：
@@ -88,15 +88,15 @@ python "$env:USERPROFILE\.agents\skills\personal-drama-studio\scripts\render_ble
 
 ### 第二步：按规划编写共享底座与单镜脚本，无头渲染白模
 
-1. **先写同场景共享环境模块 `clay-previs/<project>-v1/env_<sceneId>.py`**（如 `def build_env(scene): ...`），仅建核心交互/遮挡大体块（`≤ 12` 个基础原语）。
+1. **先写同场景共享环境模块 `clay-previs/ep-<epId>/env_<sceneId>.py`**（如 `def build_env(scene): ...`），仅建核心交互/遮挡大体块（`≤ 12` 个基础原语）。
 2. **再写各镜脚本 `build_shot_XX.py`**（直接 `import clay_kit as ck` 与 `from env_<sceneId> import build_env`），末尾调用 `ck.check_vertical_framing(scene)` 与 `ck.check_clay_budget(scene)`，按分流模式渲染：
 
 - **模式 A · 动态有声白模视频（`dynamic_video` 镜）**：
   ```bash
-  python3 ~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py \
-    --script clay-previs/<project>-v1/build_shot_01.py \
-    --audio clay-previs/<project>-v1/shot_01.wav \
-    --out-dir clay-previs/<project>-v1 \
+  python3 "<SKILL_DIR>/scripts/render_blend_previs.py" \
+    --script clay-previs/ep-<epId>/build_shot_01.py \
+    --audio clay-previs/ep-<epId>/shot_01.wav \
+    --out-dir clay-previs/ep-<epId> \
     --name shot_01 \
     --engine BLENDER_EEVEE
   ```
@@ -106,10 +106,10 @@ python "$env:USERPROFILE\.agents\skills\personal-drama-studio\scripts\render_ble
 - **模式 B · 单帧白模站位图（`still_blocking` 镜，或整集轻量站位图模式）**：
   编写 `≤ 60 行` 极简脚本（`ck.init_clay_scene(..., still=True)`），加 `--still` 一秒直出单帧 PNG + `.blend`：
   ```bash
-  python3 ~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py \
-    --script clay-previs/<project>-v1/build_shot_02.py \
+  python3 "<SKILL_DIR>/scripts/render_blend_previs.py" \
+    --script clay-previs/ep-<epId>/build_shot_02.py \
     --still \
-    --out-dir clay-previs/<project>-v1 \
+    --out-dir clay-previs/ep-<epId> \
     --name shot_02 \
     --engine BLENDER_EEVEE
   ```
@@ -136,14 +136,14 @@ python "$env:USERPROFILE\.agents\skills\personal-drama-studio\scripts\render_ble
 # macOS / Linux（源码目录可用 ./pds；桌面版全局用 ~/.tuotu-drama/bin/pds）
 # 1. 动态白模视频上传（自动按真实白模时长更新分镜 duration）
 ~/.tuotu-drama/bin/pds storyboards upload-clay --episode <epId> --shot 1 \
-  --file clay-previs/<project>-v1/shot_01.mp4 \
-  --blend clay-previs/<project>-v1/shot_01.blend \
-  --sheet clay-previs/<project>-v1/shot_01_contact_sheet.png --json
+  --file clay-previs/ep-<epId>/shot_01.mp4 \
+  --blend clay-previs/ep-<epId>/shot_01.blend \
+  --sheet clay-previs/ep-<epId>/shot_01_contact_sheet.png --json
 
 # 2. 单帧白模站位图上传（附带 --audio 时可无损参与整集预演合片，但绝不写入 clay_video_url，保持 HappyWan 仅引用 @白模站位图）
 ~/.tuotu-drama/bin/pds storyboards upload-blocking --episode <epId> --shot 2 \
-  --file clay-previs/<project>-v1/shot_02_blocking.png \
-  --audio clay-previs/<project>-v1/shot_02.wav --json
+  --file clay-previs/ep-<epId>/shot_02_blocking.png \
+  --audio clay-previs/ep-<epId>/shot_02.wav --json
 
 # 3. 合成整集有声白模预演合片（自动无缝串接动态白模镜与带原声的白模站位镜）
 ~/.tuotu-drama/bin/pds episode merge-clay --episode <epId> --json
@@ -151,13 +151,13 @@ python "$env:USERPROFILE\.agents\skills\personal-drama-studio\scripts\render_ble
 ```powershell
 # Windows PowerShell（源码目录可用 .\pds.cmd；桌面版全局用 pds.ps1 或 pds.cmd）
 & "$env:USERPROFILE\.tuotu-drama\bin\pds.ps1" storyboards upload-clay --episode <epId> --shot 1 `
-  --file clay-previs/<project>-v1/shot_01.mp4 `
-  --blend clay-previs/<project>-v1/shot_01.blend `
-  --sheet clay-previs/<project>-v1/shot_01_contact_sheet.png --json
+  --file clay-previs/ep-<epId>/shot_01.mp4 `
+  --blend clay-previs/ep-<epId>/shot_01.blend `
+  --sheet clay-previs/ep-<epId>/shot_01_contact_sheet.png --json
 
 & "$env:USERPROFILE\.tuotu-drama\bin\pds.ps1" storyboards upload-blocking --episode <epId> --shot 2 `
-  --file clay-previs/<project>-v1/shot_02_blocking.png `
-  --audio clay-previs/<project>-v1/shot_02.wav --json
+  --file clay-previs/ep-<epId>/shot_02_blocking.png `
+  --audio clay-previs/ep-<epId>/shot_02.wav --json
 
 & "$env:USERPROFILE\.tuotu-drama\bin\pds.ps1" episode merge-clay --episode <epId> --json
 ```

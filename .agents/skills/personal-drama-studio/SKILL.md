@@ -1,15 +1,12 @@
 ---
 name: personal-drama-studio
 description: >-
-  「拓途短剧工作台」(Tuotu Drama Studio) 唯一统一外部 Agent 技能入口，通过本地 `pds ... --json` CLI 接管工作台全部能力：
-  (1) 原创 AI 短剧/漫剧全流程制作（剧本策划、资产定妆、角色音色、分镜拆解、SeedAudio 1.5 整集原声先行、全集 3D 空间/站位/运镜规划与本地 Blender 低模白模预演/单帧白模站位图、实拍分镜视频生成、多模态审片质检与智能快剪成片）；
-  (2) 工作台内置「视频翻译与多语种字幕」（`./pds translate` 13 语种原声克隆译制、全剧术语表人名确认、双路线可选无痕去硬字幕、单/双语 MP4 与 SRT/ASS 导出）；
-  (3) 单点专项协助（仅优化 SeedAudio 音频提示词，或仅生成单镜 Blender 白模/站位图）。
-  作为轻量意图路由与总控编排器，开干前先识别用户意图并按渐进式披露原则只加载命中的 `./references/*.md`（做原创短剧绝不读取 `video-translate.md`；做视频翻译只读取 `video-translate.md` 绝不读取短剧与 3D 建模文档）；
-  标准短剧流采用两道核心审阅卡点（① 资产与分镜定妆 → ② 整集音频 + 3D 空间规划 + Blender 白模合片 → 实拍成片）。
-  必须优先使用本地 `pds ... --json` CLI，绝不使用浏览器点击替代后台流水线操作。
+  「拓途短剧工作台」(Tuotu Drama Studio) 唯一统一外部 Agent 技能入口，通过本地 `pds ... --json` CLI 接管全部能力：
+  (1) 原创 AI 短剧/漫剧全流程制作（剧本策划、资产定妆、角色音色、分镜拆解、SeedAudio 1.5 整集原声先行、3D 空间站位规划与本地 Blender 白模视频/单帧白模站位图、实拍视频生成、多模态审片与快剪成片）；
+  (2) 独立「视频翻译与多语种字幕」（`pds translate` 13 语种克隆译制、全剧术语表、可选双路线去硬字幕、单/双语 MP4 与 SRT/ASS 导出）；
+  (3) 单点专项协助（SeedAudio 音频提示词润色，或单镜 Blender 白模/站位图渲染）。
 metadata:
-  skill_version: "2.1.0"
+  skill_version: "2.1.1"
 ---
 
 # 拓途短剧工作台 · 统一总控路由与导演编排手册（`personal-drama-studio`）
@@ -68,7 +65,7 @@ metadata:
 ### 0.1 静默零计费探测（3 条只读命令）
 1. `./pds doctor --json` — 探测 `text / image / video / tts / music` 渠道与 `data.seed_audio_1_5.available`。
 2. `./pds skills list --scope library --only-enabled --json` — 探测工作台当前开启的扩展技能（确认可挂载的专项技能）。
-3. `python3 ~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py --check`（Windows 用 `python "$env:USERPROFILE\.agents\skills\personal-drama-studio\scripts\render_blend_previs.py" --check`；源码根目录内可用 `python3 .agents/skills/personal-drama-studio/scripts/render_blend_previs.py --check`）— 探测系统与本机 Blender 5.x 状态。
+3. `python3 "<SKILL_DIR>/scripts/render_blend_previs.py" --check`（Windows 用 `python "<SKILL_DIR>\scripts\render_blend_previs.py" --check`）— 探测系统与本机 Blender 5.x 状态。`<SKILL_DIR>` 必须解析为**当前所读取 `SKILL.md` 所在的技能根目录**（例如源码工作区内为 `.agents/skills/personal-drama-studio`，全局安装后为 `~/.agents/skills/personal-drama-studio` 或 `$env:USERPROFILE\.agents\skills\personal-drama-studio`），避免工作区与全局版本错位。
 
 ### 0.2 根据用户意图动态规划并向用户发起 1 次简洁确认
 优先调用宿主的交互提问工具（无结构化提问工具时用简洁编号选项），确认尚未指定的项（用户首句已明确的不重复追问）：
@@ -114,6 +111,7 @@ metadata:
 ### 2.1 按 `references/seed-audio-pe.md` 统筹写词并批量生成整集音频
 1. **强制加载内置音频规范**：调用 `read_file` 读取 [`./references/seed-audio-pe.md`](./references/seed-audio-pe.md)（按需深读 `./references/seed-audio-sound-writing-guide.md` 与 `./references/seed-audio-api-rules.md`）。
 2. **整集统一编写每镜声音脚本**：通读本集全部分镜对白、情绪起伏与动作拟音，一次性输出整集声音提示词清单 `clay-previs/ep-<epId>/episode_audio_prompts.json`（键为镜号 `"1"`, `"2"`, ...，值为 `{ "prompt": "...", "ref_chars": ["角色A", "角色B"], "tail_pad_sec": 0.6 }`，压轴钩子镜可设 `tail_pad_sec: 2.2`）。
+   - **`ref_chars ↔ @音频X` 严格绑定契约**：`ref_chars` 最多 6 人且**仅可填入已完成音色绑定（`has_voice: true`）的本镜发声角色**（严禁混入未绑音色角色，否则会导致后续 `@音频X` 序号整体前移错位）；后端对自定义 `prompt` 原样透传、不做自动替换，因此 `prompt` 正文中必须按 `ref_chars` 数组的 1-based 顺序显式写出 `角色A（@音频1）`、`角色B（@音频2）`。
 3. **一条命令批量生成整集独立母带 + 整集连播试听版 + 自动反写分镜秒数**：
    ```bash
    ./pds storyboards prelay-audio --episode <epId> \
@@ -132,7 +130,7 @@ metadata:
    - **对齐句级开口时间戳的运镜与切镜表**：严守防单调配额（急推每 60s 限 1–2 次且禁连用）。
 
 ### 2.3 调用 `./scripts/render_blend_previs.py` 输出建模、上传绑定并合成整集预演
-1. 按规划先写共享底座 `env_<sceneId>.py`，再写各镜 `build_shot_XX.py`（严格遵守 `≤ 25 Mesh` 低模精度预算与 9:16 视锥预检），分别运行 `~/.agents/skills/personal-drama-studio/scripts/render_blend_previs.py --audio shot_XX.wav`（动态镜）或 `--still`（静态站位镜），逐镜 `read_file` 复查 `_contact_sheet.png` / `.mp4` / `_blocking.png`。
+1. 按规划先写共享底座 `env_<sceneId>.py`，再写各镜 `build_shot_XX.py`（严格遵守 `≤ 25 Mesh` 低模精度预算与 9:16 视锥预检），分别运行 `python3 "<SKILL_DIR>/scripts/render_blend_previs.py" --audio shot_XX.wav`（动态镜）或 `--still`（静态站位镜），逐镜 `read_file` 复查 `_contact_sheet.png` / `.mp4` / `_blocking.png`。
 2. 读取目标视频模型对应的工作台技能（如 `./pds skills read library/happywan-video-prompt --json`），按真实音频与 Blender Marker 时间戳回写各分镜 `video_prompt`（动态镜写 `@白模预演` 极简映射，静态站位镜写 `@白模站位图` 站位映射 + 分时表演词）。
 3. 逐镜上传并一键合成整集有声白模预演合片（后端自动无缝拼合动态白模视频镜与带原声的白模站位图镜）：
    ```bash
