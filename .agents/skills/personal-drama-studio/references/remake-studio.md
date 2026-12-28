@@ -14,7 +14,11 @@
 1. ❌ **严禁自己拉片 / 预分析视频**：绝不允许外部 Agent 自己跑 `ffmpeg`、`ffprobe`、Python/Shell 脚本去抽视频帧、做 3×3 拼图、切音频或探查画面。
 2. ❌ **严禁自己看图拆镜或另起炉灶听写**：绝不允许外部 Agent 调用 `read_file` 看原片截图自己写分镜表、绝不允许对复刻视频先调 `pds audio` 自己听写剧情、绝不允许自己手写角色表/服装表/场景表或另写 Markdown 拆解报告。
 3. ❌ **严禁替工作台手写或大改分镜提示词**：绝不允许在 `pds remake analyze` 之后自己逐段复盘再批量写 `prompt_override` 覆盖工作台编译好的 1:1 槽位提示词（**仅在用户明确点名修改某一段某句话时**才允许调 `update-segment`）。
-4. ❌ **严禁未经用户明确指令自动触发视频生成或重抽**：默认流水线停在 `prepare-assets` 完成后向用户汇报统计与工作台链接 `/remake/<projectId>`；**未收到用户明确指令「开始生成视频 / 渲染 / 重抽」前，绝对禁止调用 `pds remake generate` 或 `pds remake reroll`**！
+4. ❌ **严禁 Agent 自行发起任何视频生成、批量重抽或单段重新抽卡（零容忍红线！）**：
+   - 默认流水线**必须停在 `prepare-assets` 完成后**向用户汇报统计与工作台链接 `/remake/<projectId>`。
+   - **严禁自作主张重新抽卡（`pds remake generate` / `pds remake reroll`）**：无论遇到质检分数偏低、画面仍有字幕/水印、音轨不理想、切换了项目参数、还是刚执行完 `recompile` / `auto-cast` / `update-segment`，**外部 Agent 都必须立刻停下并向用户汇报结果，绝对禁止自己发起重抽或批量补抽**！
+   - 只有在**用户本轮对话明确点名要求**（例如「把第 2 集第 3 段重抽一次」或「开始渲染第 1 集」）时，才允许严格按用户指定的精确集数/段号执行**一次**；严禁擅自扩大范围顺带把整集或其他分段一起重抽！
+   - 如用户要求立即停止正在排队或渲染中的任务，直接调用 `pds remake stop-renders --project <projectId> --episode <epId> --json`。
 
 ---
 
@@ -23,7 +27,8 @@
 > **默认配置已由工作台后端锁死，创建项目时无需画蛇添足乱改参数**：
 > - 视频模型：`happywan`（绝不自动降级）
 > - 生成模式：`edit`（视频编辑模式，说话段直接改语与重绘嘴型，**免挂载音色参考**）
-> - 分辨率：`480p`（原片输入自动转 480p 静音输入）
+> - 原片音轨开关：`keepSourceAudioInEdit: true`（默认向视频编辑模型传入 480p 原声切片以**保留原片 BGM 与物理音效**，仅替换中文人声；如遇中文串音可用 `--mute-source-audio` 切回静音 `-an` 输入）
+> - 分辨率：`480p`（原片输入自动转 480p 参考视频）
 > - 音轨策略：`native_all`（**原生对嘴 + 原片 BGM，暂不用外部译制音轨**）
 > - 并发上限：`4` 路（严格 `< 5`，已有渲染队列分段自动跳过不重复扣费，**已禁用后台自动重抽**）
 
@@ -80,10 +85,14 @@ pds remake prepare-assets \
 
 ---
 
-### Step 5（⚠️ 仅在用户明确批准「开始生成 / 渲染 / 导出」后执行）
+### Step 5（⚠️ 仅在用户本轮明确点名批准精确范围后才允许执行一次；严禁 Agent 自行重抽卡！）
+
+> **重抽卡铁律**：
+> - 未经用户本轮明确说出要渲染/重抽的精确集数或分段编号，**绝对禁止调用 `generate` 或 `reroll`**；
+> - 任务跑完后若发现任何瑕疵或 QA 未通过，**只汇报不重抽**，把是否重抽的决定权 100% 交还给用户！
 
 ```bash
-# 5.1 受控并发提交视频生成（默认 happywan + edit + 480p + 4 路并发 < 5；已有排队/渲染中分段自动跳过不重复提交，无后台自动重抽）
+# 5.1 受控并发提交视频生成（默认 happywan + edit + 480p + 保留原片BGM/音效 + 4 路并发 < 5；已有排队/渲染中分段自动跳过不重复提交，无后台自动重抽）
 pds remake generate \
   --project <projectId> \
   --episode <epId> \
@@ -92,7 +101,13 @@ pds remake generate \
   --wait \
   --json
 
-# 5.2 仅当用户明确要求重抽某一段时调用单段重抽
+# 5.2 立即停止某集全部排队/渲染中的抽卡任务（尚未提交上游的排队任务会直接移出队列不再扣费）
+pds remake stop-renders \
+  --project <projectId> \
+  --episode <epId> \
+  --json
+
+# 5.3 仅当用户本轮明确点名重抽某一段时调用单段重抽（严禁自行决定重抽或顺带扩大到其他分段）
 pds remake reroll \
   --project <projectId> \
   --segment <segId> \
@@ -130,8 +145,8 @@ pds cast-assets create --file "/abs/path/to/actor.png" --name "角色名" --role
 # 查看可用拉片导演模型与视频编辑模型
 pds remake models --json
 
-# 修改项目模型 / 生成模式 / 分辨率 / 音轨策略 / 并发上限（1..4）
-pds remake update --project <projectId> [--video-model happywan] [--reference-mode edit|reference] [--resolution 480p|720p|1080p] [--audio-strategy native_all|hybrid_native_spoken|external_dub_all] [--concurrency 1..4] --json
+# 修改项目模型 / 生成模式 / 原片BGM音效保留开关 / 分辨率 / 音轨策略 / 并发上限（1..4）
+pds remake update --project <projectId> [--video-model happywan] [--reference-mode edit|reference] [--keep-source-audio|--mute-source-audio] [--resolution 480p|720p|1080p] [--audio-strategy native_all|hybrid_native_spoken|external_dub_all] [--concurrency 1..4] --json
 
 # 单角色强制重新生成三视图并入库
 pds remake auto-cast --project <projectId> --character <charId> --force-generate --json
